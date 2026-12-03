@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Usage: scripts/notarize <binary>...
+# Submits signed binaries to Apple's notary service and waits for the verdict.
+# Needs NOTARY_KEY_P8 (App Store Connect API key contents), NOTARY_KEY_ID and
+# NOTARY_ISSUER_ID. Bare binaries cannot be stapled, so Gatekeeper looks the
+# ticket up online.
+set -euo pipefail
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+printf '%s' "$NOTARY_KEY_P8" > "$tmp/key.p8"
+mkdir "$tmp/bin"
+for f in "$@"; do cp "$f" "$tmp/bin/"; done
+ditto -c -k "$tmp/bin" "$tmp/bin.zip"
+out=$(xcrun notarytool submit "$tmp/bin.zip" \
+  --key "$tmp/key.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" \
+  --wait --timeout 20m --output-format json)
+echo "$out"
+id=$(jq -r .id <<<"$out")
+if [[ $(jq -r .status <<<"$out") != Accepted ]]; then
+  xcrun notarytool log "$id" \
+    --key "$tmp/key.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" >&2
+  exit 1
+fi

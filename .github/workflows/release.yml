@@ -38,7 +38,8 @@ jobs:
           - os: macos-26 # Apple Silicon, macOS Tahoe
             bottle_tag: arm64_tahoe
     runs-on: ${{ matrix.os }}
-    # DEVID_CERTS_P12 and DEVID_CERTS_PASSWORD are secrets of this environment.
+    # DEVID_CERTS_P12, DEVID_CERTS_PASSWORD, NOTARY_KEY_P8, NOTARY_KEY_ID and
+    # NOTARY_ISSUER_ID are secrets of this environment.
     environment: release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -84,6 +85,9 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
           BOTTLE_TAG: ${{ matrix.bottle_tag }}
+          NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
         run: |
           set -euo pipefail
           brew install --build-bottle --verbose sunstoneinstitute/tap/cli-tools
@@ -91,6 +95,7 @@ jobs:
           # any_skip_relocation, so pouring leaves the binaries untouched.
           keg=$(brew --prefix --installed sunstoneinstitute/tap/cli-tools)
           scripts/codesign "$(realpath "$keg")"/bin/*
+          scripts/notarize "$(realpath "$keg")"/bin/*
           brew test sunstoneinstitute/tap/cli-tools
           mkdir -p "$RUNNER_TEMP/bottle"
           cd "$RUNNER_TEMP/bottle"
