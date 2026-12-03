@@ -32,6 +32,7 @@ struct OidcBrowser: ParsableCommand {
 
     func validate() throws {
         if watchBundle == nil, url == nil { throw ValidationError("Missing URL.") }
+        if let b = watchBundle, !isValidBundleID(b) { throw ValidationError("Invalid bundle ID: \(b)") }
     }
 
     func run() throws {
@@ -102,6 +103,7 @@ struct OidcBrowser: ParsableCommand {
     }
 
     private func openScript(bundle: String, url: String) -> String? {
+        guard isValidBundleID(bundle) else { return nil }
         let quoted = appleScriptString(url)
         let chromium = ["com.google.chrome", "com.brave.browser", "com.microsoft.edgemac"]
         let chromiumExact = ["org.chromium.chromium", "company.thebrowser.browser",
@@ -162,6 +164,11 @@ struct OidcBrowser: ParsableCommand {
 struct RuntimeError: Error, CustomStringConvertible {
     let description: String
     init(_ description: String) { self.description = description }
+}
+
+/// Bundle IDs are interpolated into AppleScript unquoted, so allow only `[a-z0-9.-]`.
+func isValidBundleID(_ s: String) -> Bool {
+    !s.isEmpty && s.unicodeScalars.allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "." || $0 == "-" }
 }
 
 func appleScriptString(_ s: String) -> String {

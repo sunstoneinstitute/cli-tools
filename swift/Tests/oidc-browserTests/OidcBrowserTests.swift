@@ -26,3 +26,20 @@ import Testing
         #expect(!isCallback("file:///tmp/oidc-browser-notice.html", port: 8000))
     }
 }
+
+@Suite struct IsValidBundleIDTests {
+    @Test func acceptsBrowserBundleIDs() {
+        #expect(isValidBundleID("com.google.chrome"))
+        #expect(isValidBundleID("com.google.chrome.canary"))
+        #expect(isValidBundleID("company.thebrowser.browser"))
+        #expect(isValidBundleID("org.mozilla-test.app2"))
+    }
+
+    @Test func rejectsAnythingElse() {
+        #expect(!isValidBundleID(""))
+        #expect(!isValidBundleID("com.google.chrome\" to do shell script \"id"))
+        #expect(!isValidBundleID("com.google.chrome\nquit"))
+        #expect(!isValidBundleID("Com.Google.Chrome"))
+        #expect(!isValidBundleID("com.google.chromé"))
+    }
+}
