@@ -12,6 +12,10 @@ macOS on Apple Silicon gets prebuilt bottles. Elsewhere brew builds from source.
 
     brew bundle                 # Go. Swift comes from Xcode or `xcode-select --install`.
 
+## Tools
+
+- `opkssh-login` runs `opkssh login` and opens the sign-in in `oidc-browser`, which closes the window when login completes. Example: `opkssh-login --auto-refresh --ssh-agent`.
+
 ## Layout
 
 | Path | Contents |

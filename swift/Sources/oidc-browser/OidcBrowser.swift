@@ -1,7 +1,7 @@
 // Open a URL in a new window of the default browser. The window opens behind the
 // previously frontmost app and is raised only if login has not finished after
 // --raise-after seconds, i.e. when it waits for user input. When the window reaches kubelogin's callback
-// (localhost:8000), or the callback listener exits, re-activate the previous app and
+// (localhost:8000, optionally only at --callback-path), or the callback listener exits, re-activate the previous app and
 // close the window. Chromium-family browsers and Safari are scriptable.
 // Anything else (Firefox) is just opened and cannot be closed afterwards.
 // Also posts a distributed notification (`loginOpenedNotification`) so any listening
@@ -22,6 +22,9 @@ struct OidcBrowser: ParsableCommand {
 
     @Option(help: "Port of the callback listener to wait for.")
     var port: UInt16 = 8000
+
+    @Option(help: "Path the callback URL must have, e.g. /login-callback. Default: any path on --port.")
+    var callbackPath: String?
 
     @Option(help: "Seconds to keep the login window in the background before raising it.")
     var raiseAfter: Double = 3
@@ -85,7 +88,7 @@ struct OidcBrowser: ParsableCommand {
                 raised = true
                 _ = try? runAppleScript(raiseScript)
             }
-            if let urls = try? runAppleScript(tabsScript), stringList(urls).contains(where: { isCallback($0, port: port) }) {
+            if let urls = try? runAppleScript(tabsScript), stringList(urls).contains(where: { isCallback($0, port: port, path: callbackPath) }) {
                 break
             }
             if Date().timeIntervalSince(start) > 2, !isListening(port: port) { break }
@@ -140,6 +143,7 @@ struct OidcBrowser: ParsableCommand {
     private func spawnWatcher(bundle: String, window: Int, prevPid: pid_t?) throws {
         var args = [CommandLine.arguments[0], "--port", String(port), "--raise-after", String(raiseAfter),
                     "--watch-bundle", bundle, "--watch-window", String(window)]
+        if let callbackPath { args += ["--callback-path", callbackPath] }
         if let prevPid { args += ["--watch-prev-pid", String(prevPid)] }
 
         var actions: posix_spawn_file_actions_t?
@@ -182,8 +186,10 @@ func stringList(_ d: NSAppleEventDescriptor) -> [String] {
 }
 
 /// True when `url` is kubelogin's redirect target, i.e. the browser has delivered the code.
-func isCallback(_ url: String, port: UInt16) -> Bool {
+/// With `path`, the URL path must also match it.
+func isCallback(_ url: String, port: UInt16, path: String? = nil) -> Bool {
     guard let c = URLComponents(string: url), c.scheme == "http", c.port == Int(port) else { return false }
+    if let path, c.path != path { return false }
     return c.host == "localhost" || c.host == "127.0.0.1"
 }
 
