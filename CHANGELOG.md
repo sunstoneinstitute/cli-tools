@@ -4,6 +4,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+- Added: oidc-browser `--callback-path` makes only that callback path count as login completion, for clients whose entry page shares the callback port (opkssh).
+
 ## [0.2.0] - 2026-12-03
 
 - Added: oidc-browser posts the distributed notification `ai.sunstoneinstitute.oidc-browser.login-opened` with the requesting PID and the browser window frame, so a listening app (such as op-who) can show which command started the login.

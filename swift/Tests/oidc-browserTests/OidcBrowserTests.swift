@@ -25,6 +25,12 @@ import Testing
         #expect(!isCallback("http://localhost:8001/", port: 8000))
         #expect(!isCallback("file:///tmp/oidc-browser-notice.html", port: 8000))
     }
+
+    @Test func requiresCallbackPathWhenGiven() {
+        #expect(isCallback("http://localhost:3000/login-callback?code=a&state=b", port: 3000, path: "/login-callback"))
+        #expect(!isCallback("http://localhost:3000/login", port: 3000, path: "/login-callback"))
+        #expect(isCallback("http://localhost:3000/login", port: 3000))
+    }
 }
 
 @Suite struct IsValidBundleIDTests {
