@@ -67,6 +67,30 @@ func TestOpenerCommand(t *testing.T) {
 	}
 }
 
+func TestLoginArgs(t *testing.T) {
+	base := []string{"login", "--disable-browser-open"}
+	key := []string{"-i", "/home/u/.ssh/id_opkssh_ecdsa"}
+	tests := []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{"default key file", []string{"--auto-refresh"}, append(append(base[:2:2], key...), "--auto-refresh")},
+		{"-i given", []string{"-i", "/k"}, append(base[:2:2], "-i", "/k")},
+		{"-i= given", []string{"-i=/k"}, append(base[:2:2], "-i=/k")},
+		{"long flag given", []string{"--private-key-file", "/k"}, append(base[:2:2], "--private-key-file", "/k")},
+		{"long flag= given", []string{"--private-key-file=/k"}, append(base[:2:2], "--private-key-file=/k")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := loginArgs(tt.args, "/home/u")
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestRelay(t *testing.T) {
 	in := "starting\nOpen your browser to: http://localhost:3000/login\ndone\n"
 	var out bytes.Buffer

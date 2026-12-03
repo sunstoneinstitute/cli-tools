@@ -14,7 +14,7 @@ macOS on Apple Silicon gets prebuilt bottles. Elsewhere brew builds from source.
 
 ## Tools
 
-- `opkssh-login` runs `opkssh login` and opens the sign-in in `oidc-browser`, which closes the window when login completes. Example: `opkssh-login --auto-refresh --ssh-agent`.
+- `opkssh-login` runs `opkssh login` and opens the sign-in in `oidc-browser`, which closes the window when login completes. It writes the key to `~/.ssh/id_opkssh_ecdsa` (not opkssh's default `id_ecdsa`, which is often a personal key) unless `-i` is given. Example: `opkssh-login --auto-refresh --ssh-agent`.
 
 ## Layout
 

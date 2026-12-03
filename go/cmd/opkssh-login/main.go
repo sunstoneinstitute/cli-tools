@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"syscall"
@@ -20,7 +21,23 @@ const (
 	openPrefix   = "Open your browser to: "
 	loginPath    = "/login"
 	callbackPath = "/login-callback"
+	// Key file under ~/.ssh. opkssh's default (id_ecdsa) is often taken by a personal key.
+	keyFile = "id_opkssh_ecdsa"
 )
+
+// loginArgs returns the `opkssh login` argv. It adds `-i ~/.ssh/id_opkssh_ecdsa`
+// unless args already set the key file.
+func loginArgs(args []string, home string) []string {
+	out := []string{"login", "--disable-browser-open"}
+	for _, a := range args {
+		if a == "-i" || a == "--private-key-file" ||
+			strings.HasPrefix(a, "-i=") || strings.HasPrefix(a, "--private-key-file=") {
+			return append(out, args...)
+		}
+	}
+	out = append(out, "-i", filepath.Join(home, ".ssh", keyFile))
+	return append(out, args...)
+}
 
 // loginURL returns the local sign-in URL from an opkssh "Open your browser" line.
 func loginURL(line string) (*url.URL, bool) {
@@ -93,8 +110,12 @@ func main() {
 		fmt.Fprintln(os.Stderr, "opkssh-login: opkssh not found on PATH (brew install opkssh)")
 		os.Exit(127)
 	}
-	args := append([]string{"login", "--disable-browser-open"}, os.Args[1:]...)
-	cmd := exec.Command(path, args...)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "opkssh-login: %v\n", err)
+		os.Exit(1)
+	}
+	cmd := exec.Command(path, loginArgs(os.Args[1:], home)...)
 	cmd.Stdin = os.Stdin
 	cmd.Stderr = os.Stderr
 	stdout, err := cmd.StdoutPipe()

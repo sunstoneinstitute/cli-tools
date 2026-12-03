@@ -4,7 +4,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
-- Added: opkssh-login runs `opkssh login` and opens the sign-in in oidc-browser, so the window closes when login completes.
+- Added: opkssh-login runs `opkssh login` and opens the sign-in in oidc-browser, so the window closes when login completes. It writes the key to `~/.ssh/id_opkssh_ecdsa` unless `-i` is given.
 - Added: oidc-browser `--callback-path` makes only that callback path count as login completion, for clients whose entry page shares the callback port (opkssh).
 
 ## [0.2.0] - 2026-12-03
