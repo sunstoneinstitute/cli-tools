@@ -58,6 +58,22 @@ jobs:
             exit 1
           fi
 
+      - name: Swift toolchain version
+        if: runner.os == 'macOS'
+        id: swift
+        run: echo "version=$(swift --version 2>&1 | head -1 | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+
+      # The key ends in the SHA so every run saves a fresh cache. restore-keys
+      # picks the newest one, and SwiftPM rebuilds only what changed.
+      - name: Cache SwiftPM build
+        if: runner.os == 'macOS'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: swift/.build
+          key: swift-build-${{ runner.os }}-${{ steps.swift.outputs.version }}-${{ hashFiles('swift/Package.swift', 'swift/Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            swift-build-${{ runner.os }}-${{ steps.swift.outputs.version }}-${{ hashFiles('swift/Package.swift', 'swift/Package.resolved') }}-
+
       - name: Build
         run: make build
 
