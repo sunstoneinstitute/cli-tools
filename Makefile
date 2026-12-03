@@ -17,7 +17,7 @@ test: test-go $(if $(DARWIN),test-swift)
 go:
 ifneq ($(GO_TOOLS),)
 	@mkdir -p $(BIN)
-	cd go && go build -o ../$(BIN)/ ./cmd/...
+	cd go && go build -trimpath -o ../$(BIN)/ ./cmd/...
 endif
 
 swift:
@@ -35,7 +35,7 @@ endif
 
 test-go:
 ifneq ($(GO_TOOLS),)
-	cd go && go vet ./... && go test ./...
+	cd go && go vet ./... && go test -trimpath ./...
 endif
 
 test-swift:

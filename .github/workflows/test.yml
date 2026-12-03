@@ -58,8 +58,52 @@ jobs:
             exit 1
           fi
 
+      - name: Go cache paths
+        id: go-cache
+        run: |
+          echo "mod=$(cd go && go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+          echo "build=$(cd go && go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+      # PRs read the shared cache but cannot poison it. Only main writes it,
+      # and only when go.mod or go.sum changed (exact-key miss).
+      - name: Restore Go cache
+        id: go-cache-restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go-cache.outputs.mod }}
+            ${{ steps.go-cache.outputs.build }}
+          key: ${{ runner.os }}-go-${{ hashFiles('go/go.mod', 'go/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+
+      - name: Swift toolchain version
+        if: runner.os == 'macOS'
+        id: swift
+        run: echo "version=$(swift --version 2>&1 | head -1 | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+
+      # The key ends in the SHA so every run saves a fresh cache. restore-keys
+      # picks the newest one, and SwiftPM rebuilds only what changed.
+      - name: Restore Swift cache
+        if: runner.os == 'macOS'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: swift/.build
+          key: swift-build-${{ runner.os }}-${{ steps.swift.outputs.version }}-${{ hashFiles('swift/Package.swift', 'swift/Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            swift-build-${{ runner.os }}-${{ steps.swift.outputs.version }}-${{ hashFiles('swift/Package.swift', 'swift/Package.resolved') }}-
+
       - name: Build
         run: make build
 
       - name: Test
         run: make test
+
+      - name: Save Go cache
+        if: github.ref == 'refs/heads/main' && steps.go-cache-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go-cache.outputs.mod }}
+            ${{ steps.go-cache.outputs.build }}
+          key: ${{ runner.os }}-go-${{ hashFiles('go/go.mod', 'go/go.sum') }}
