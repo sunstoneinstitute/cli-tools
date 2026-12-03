@@ -1,6 +1,8 @@
-// Open a URL in a new window of the default browser, close that window once
-// kubelogin's callback listener (127.0.0.1:8000) exits, then re-activate the
-// previously frontmost app. Chromium-family browsers and Safari are scriptable.
+// Open a URL in a new window of the default browser. The window opens behind the
+// previously frontmost app and is raised only if login has not finished after
+// --raise-after seconds, i.e. when it waits for user input. When the window reaches kubelogin's callback
+// (localhost:8000), or the callback listener exits, re-activate the previous app and
+// close the window. Chromium-family browsers and Safari are scriptable.
 // Anything else (Firefox) is just opened and cannot be closed afterwards.
 // Also posts a distributed notification (`loginOpenedNotification`) so any listening
 // app can show which command needed the login.
@@ -20,6 +22,9 @@ struct OidcBrowser: ParsableCommand {
 
     @Option(help: "Port of the callback listener to wait for.")
     var port: UInt16 = 8000
+
+    @Option(help: "Seconds to keep the login window in the background before raising it.")
+    var raiseAfter: Double = 3
 
     @Option(help: .hidden) var watchBundle: String?
     @Option(help: .hidden) var watchWindow: Int?
@@ -60,18 +65,35 @@ struct OidcBrowser: ParsableCommand {
         let bounds = result.atIndex(2).map { list in
             (1...max(list.numberOfItems, 1)).compactMap { list.atIndex($0).map { Int($0.int32Value) } }
         }
+        // The browser activates itself on new windows. Hand focus back so the window waits behind.
+        if let prev, prev.bundleIdentifier?.lowercased() != bundle { prev.activate() }
         postLoginOpened(requesterPID: requester, bounds: bounds)
         try spawnWatcher(bundle: bundle, window: window, prevPid: prev?.processIdentifier)
     }
 
-    /// Runs in a detached child: waits for the listener to go away, then cleans up.
+    /// Runs in a detached child: raises the window if login needs user input, waits until
+    /// the window reaches the callback or the listener goes away, then restores focus and
+    /// closes the window.
     private func watch(bundle: String, window: Int) {
-        Thread.sleep(forTimeInterval: 2)
-        while isListening(port: port) { Thread.sleep(forTimeInterval: 1) }
-        _ = try? runAppleScript("tell application id \"\(bundle)\" to close (window id \(window))")
+        let start = Date()
+        let tabsScript = "tell application id \"\(bundle)\" to get URL of every tab of window id \(window)"
+        let raiseScript = "tell application id \"\(bundle)\"\nset index of window id \(window) to 1\nactivate\nend tell"
+        var raised = false
+        while true {
+            if !raised, Date().timeIntervalSince(start) > raiseAfter {
+                raised = true
+                _ = try? runAppleScript(raiseScript)
+            }
+            if let urls = try? runAppleScript(tabsScript), stringList(urls).contains(where: { isCallback($0, port: port) }) {
+                break
+            }
+            if Date().timeIntervalSince(start) > 2, !isListening(port: port) { break }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
         if let pid = watchPrevPid, let app = NSRunningApplication(processIdentifier: pid) {
             app.activate()
         }
+        _ = try? runAppleScript("tell application id \"\(bundle)\" to close (window id \(window))")
     }
 
     private func defaultBrowserBundleID() -> String {
@@ -80,8 +102,7 @@ struct OidcBrowser: ParsableCommand {
     }
 
     private func openScript(bundle: String, url: String) -> String? {
-        let quoted = "\"" + url.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        let quoted = appleScriptString(url)
         let chromium = ["com.google.chrome", "com.brave.browser", "com.microsoft.edgemac"]
         let chromiumExact = ["org.chromium.chromium", "company.thebrowser.browser",
                              "com.vivaldi.vivaldi", "com.operasoftware.opera"]
@@ -89,11 +110,12 @@ struct OidcBrowser: ParsableCommand {
             return """
                 tell application id "\(bundle)"
                   make new document with properties {URL:\(quoted)}
+                  set w to front window
                   set b to {}
                   try
-                    set b to bounds of front window
+                    set b to bounds of w
                   end try
-                  return {id of front window, b}
+                  return {id of w, b}
                 end tell
                 """
         }
@@ -114,7 +136,7 @@ struct OidcBrowser: ParsableCommand {
     }
 
     private func spawnWatcher(bundle: String, window: Int, prevPid: pid_t?) throws {
-        var args = [CommandLine.arguments[0], "--port", String(port),
+        var args = [CommandLine.arguments[0], "--port", String(port), "--raise-after", String(raiseAfter),
                     "--watch-bundle", bundle, "--watch-window", String(window)]
         if let prevPid { args += ["--watch-prev-pid", String(prevPid)] }
 
@@ -140,6 +162,22 @@ struct OidcBrowser: ParsableCommand {
 struct RuntimeError: Error, CustomStringConvertible {
     let description: String
     init(_ description: String) { self.description = description }
+}
+
+func appleScriptString(_ s: String) -> String {
+    "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+}
+
+/// Flattens an AppleScript list (or single value) of strings.
+func stringList(_ d: NSAppleEventDescriptor) -> [String] {
+    guard d.descriptorType == typeAEList else { return d.stringValue.map { [$0] } ?? [] }
+    return (0..<d.numberOfItems).compactMap { d.atIndex($0 + 1)?.stringValue }
+}
+
+/// True when `url` is kubelogin's redirect target, i.e. the browser has delivered the code.
+func isCallback(_ url: String, port: UInt16) -> Bool {
+    guard let c = URLComponents(string: url), c.scheme == "http", c.port == Int(port) else { return false }
+    return c.host == "localhost" || c.host == "127.0.0.1"
 }
 
 func runAppleScript(_ source: String) throws -> NSAppleEventDescriptor {

@@ -5,6 +5,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 - Added: oidc-browser posts the distributed notification `ai.sunstoneinstitute.oidc-browser.login-opened` with the requesting PID and the browser window frame, so a listening app (such as op-who) can show which command started the login.
+- Improved: oidc-browser opens the login window behind the current app and raises it only if login still needs input after `--raise-after` seconds (default 3). Focus returns as soon as the login reaches the callback.
 - Fixed: oidc-browser still opens the login URL when it can't script the browser, for example when Automation permission is denied. The window then stays open after login.
 
 ## [0.1.1] - 2026-11-23
