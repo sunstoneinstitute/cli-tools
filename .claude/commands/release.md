@@ -37,7 +37,7 @@ Name the tool each line is about. Keep lines user-focused: CI, agent instruction
 
 Show the current version → new version, the bump level and reasoning, and the changelog entry. Ask for confirmation before proceeding and revise if asked.
 
-## Step 5: Run the release script
+## Step 5: Prepare the release PR
 
 ```bash
 scripts/release.py --bump <level> <<'CHANGELOG'
@@ -45,12 +45,14 @@ scripts/release.py --bump <level> <<'CHANGELOG'
 CHANGELOG
 ```
 
-## Step 6: Report result
+This branches `release/v<new>` from `origin/main`, commits the VERSION and CHANGELOG.md bump, pushes the branch and opens a PR. The working tree must be clean.
 
-Show the new tag and remind the user to push when ready:
+## Step 6: Merge, then tag
 
+Show the PR URL and tell the user to merge it with a merge commit (not squash). Once the user confirms it is merged, run:
+
+```bash
+scripts/release.py --tag
 ```
-git push && git push --tags
-```
 
-The tag push runs `.github/workflows/release.yml`, which builds bottles, creates the GitHub release and updates `Formula/cli-tools.rb` in sunstoneinstitute/homebrew-tap.
+This SSH-signs tag `v<version>` on `origin/main`, checks it with `scripts/verify-release-signatures` and pushes it only if verification passes. The tag push runs `.github/workflows/release.yml`, which builds bottles, creates the GitHub release and updates `Formula/cli-tools.rb` in sunstoneinstitute/homebrew-tap.

@@ -37,8 +37,15 @@ Tool names must be unique across Go and Swift.
 
 ## Releasing
 
-Add user-facing changes to `## [Unreleased]` in CHANGELOG.md as you go. Run `/release` in Claude Code
-(or `scripts/release.py --bump <level>` with the changelog entry on stdin), then `git push && git push --tags`.
+Add user-facing changes to `## [Unreleased]` in CHANGELOG.md as you go. A release has two phases:
+
+1. Run `/release` in Claude Code (or `scripts/release.py --bump <level>` with the changelog entry on stdin).
+   It branches `release/v<new>` from `origin/main`, commits the VERSION and CHANGELOG.md bump, pushes the
+   branch and opens a PR. Merge that PR with a merge commit, not squash.
+2. Run `scripts/release.py --tag`. It SSH-signs tag `v<version>` on `origin/main`, checks it with
+   `scripts/verify-release-signatures` (allowed signers default to `~/.config/git/allowed_signers`)
+   and pushes the tag only if verification passes.
+
 The tag runs `.github/workflows/release.yml`: it builds macOS bottles, creates the GitHub release, and
 updates `Formula/cli-tools.rb` in [sunstoneinstitute/homebrew-tap](https://github.com/sunstoneinstitute/homebrew-tap).
 Release bottles are signed with Developer ID and hardened runtime by `scripts/macos-codesign`, then notarized by `scripts/macos-notarize`.
