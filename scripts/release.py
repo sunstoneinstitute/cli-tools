@@ -5,9 +5,12 @@ main only takes pull requests, so a release is prepared on a branch and tagged a
 
 1. --bump: read a changelog entry from stdin, branch release/v<new> from origin/main, bump
    VERSION, move the entry into a new CHANGELOG.md section, commit, push and open a PR.
-2. --tag: after the PR is merged with a merge commit, SSH-sign tag v<version> on origin/main,
-   check it with scripts/verify-release-signatures and push it. The tag push triggers
+2. --tag: after the PR is merged with a merge commit, SSH-sign tag v<version> on that merge
+   commit, check it with scripts/verify-release-signatures and push it. The tag push triggers
    .github/workflows/release.yml.
+
+Refs are fully qualified (refs/remotes/..., refs/tags/...) so a fetched tag named like a branch
+cannot shadow them.
 
 Usage:
     echo "changelog text" | scripts/release.py --bump minor
@@ -28,7 +31,8 @@ ROOT = Path(__file__).resolve().parent.parent
 VERSION = ROOT / "VERSION"
 CHANGELOG = ROOT / "CHANGELOG.md"
 DEFAULT_BRANCH = "main"
-UPSTREAM = f"origin/{DEFAULT_BRANCH}"
+UPSTREAM = f"refs/remotes/origin/{DEFAULT_BRANCH}"
+UPSTREAM_REFSPEC = f"+refs/heads/{DEFAULT_BRANCH}:{UPSTREAM}"
 DEFAULT_ALLOWED_SIGNERS_FILE = Path("~/.config/git/allowed_signers").expanduser()
 
 
@@ -68,8 +72,8 @@ def update_changelog(new_version: str, entry: str) -> None:
     CHANGELOG.write_text(text.rstrip("\n") + "\n")
 
 
-def run(*cmd: str, capture: bool = False, check: bool = True) -> str:
-    result = subprocess.run(cmd, cwd=ROOT, check=check, text=True,
+def run(*cmd: str, capture: bool = False, check: bool = True, stdin: str | None = None) -> str:
+    result = subprocess.run(cmd, cwd=ROOT, check=check, text=True, input=stdin,
                             stdout=subprocess.PIPE if capture else None)
     return (result.stdout or "").strip() if capture else ""
 
@@ -84,17 +88,31 @@ def ref_exists(ref: str) -> bool:
 
 
 def remote_ref_exists(ref: str) -> bool:
-    return bool(git("ls-remote", "origin", ref, capture=True))
+    lines = git("ls-remote", "origin", ref, capture=True).splitlines()
+    return any(line.split("\t")[1] == ref for line in lines)
 
 
 def tag_exists(tag: str) -> bool:
     return ref_exists(f"refs/tags/{tag}") or remote_ref_exists(f"refs/tags/{tag}")
 
 
+def describe_failure(exc: BaseException) -> str:
+    if isinstance(exc, subprocess.CalledProcessError):
+        return f"'{' '.join(exc.cmd)}' failed with exit code {exc.returncode}"
+    if isinstance(exc, SystemExit):
+        return str(exc.code)
+    return "Interrupted"
+
+
+def switch_back(start: list[str]) -> None:
+    if subprocess.run(["git", "switch", "-q", *start], cwd=ROOT).returncode != 0:
+        print(f"Could not switch back, run: git switch {' '.join(start)}", file=sys.stderr)
+
+
 def prepare(bump: str, entry: str) -> None:
     if git("status", "--porcelain", capture=True):
         sys.exit("Working tree is not clean, commit or stash first")
-    git("fetch", "origin")
+    git("fetch", "origin", UPSTREAM_REFSPEC)
     old = upstream_version()
     new = bump_version(old, bump)
     print(f"Version on {UPSTREAM}: {old} -> {new}")
@@ -110,41 +128,73 @@ def prepare(bump: str, entry: str) -> None:
     start = ["--no-guess", start_branch] if start_branch else ["--detach", git("rev-parse", "HEAD", capture=True)]
     print(f"Creating {branch} from {UPSTREAM}")
     git("switch", "--no-track", "-c", branch, UPSTREAM)
+    pushed = False
     try:
         VERSION.write_text(f"{new}\n")
         update_changelog(new, entry)
         git("add", "VERSION", "CHANGELOG.md")
         git("commit", "-m", f"Release {tag}")
-        git("push", "-u", "origin", branch)
+        git("push", "-u", "origin", f"refs/heads/{branch}:refs/heads/{branch}")
+        pushed = True
         url = run("gh", "pr", "create", "--base", DEFAULT_BRANCH, "--head", branch,
-                  "--title", f"Release {tag}", "--body", entry, capture=True)
-    finally:
-        git("switch", *start)
+                  "--title", f"Release {tag}", "--body-file", "-", stdin=entry, capture=True)
+    except (subprocess.CalledProcessError, SystemExit, KeyboardInterrupt) as exc:
+        # The tree was clean before the switch, so this only drops the release edits.
+        subprocess.run(["git", "reset", "-q", "--hard"], cwd=ROOT)
+        switch_back(start)
+        cleanup = [f"git branch -D {branch}"]
+        if pushed:
+            cleanup.append(f"git push origin --delete refs/heads/{branch}")
+        sys.exit(f"{describe_failure(exc)}\nClean up with:\n  " + "\n  ".join(cleanup))
+    switch_back(start)
     print(f"Opened release PR: {url}")
     print("Next: merge it with a merge commit (not squash), then run scripts/release.py --tag")
 
 
+def release_merge_commit(release: str) -> str:
+    """Oldest commit on the first-parent line of origin/main that contains the release commit."""
+    target = ""
+    for commit in git("rev-list", "--first-parent", UPSTREAM, capture=True).splitlines():
+        if subprocess.run(["git", "merge-base", "--is-ancestor", release, commit], cwd=ROOT).returncode != 0:
+            break
+        target = commit
+    if not target:
+        sys.exit(f"Release commit {release} is not on {UPSTREAM}")
+    return target
+
+
 def tag_release() -> None:
-    git("fetch", "origin", "--tags")
+    git("fetch", "origin", "--tags", UPSTREAM_REFSPEC)
     version = upstream_version()
     tag = f"v{version}"
+    tag_ref = f"refs/tags/{tag}"
     if tag_exists(tag):
         sys.exit(f"Tag {tag} already exists locally or on origin")
-    subject = git("log", "-1", "--format=%s", UPSTREAM, "--", "VERSION", capture=True)
+    release, subject = git("log", "-1", "--format=%H%x00%s", UPSTREAM, "--", "VERSION", capture=True).split("\0", 1)
     if subject != f"Release {tag}":
         sys.exit(f"Last VERSION change on {UPSTREAM} is {subject!r}, expected 'Release {tag}'. "
                  "Merge the release PR first.")
+    target = release_merge_commit(release)
+    print(f"Tagging {tag} on {target} (merge of release commit {release[:12]})")
 
-    git("tag", "-s", tag, "-m", f"Release {tag}", UPSTREAM)
+    git("tag", "-s", tag, "-m", f"Release {tag}", target)
     env = dict(os.environ)
     if not env.get("ALLOWED_SIGNERS") and not env.get("ALLOWED_SIGNERS_FILE"):
         env["ALLOWED_SIGNERS_FILE"] = str(DEFAULT_ALLOWED_SIGNERS_FILE)
-    verify = subprocess.run([str(ROOT / "scripts" / "verify-release-signatures"), tag], cwd=ROOT, env=env)
-    if verify.returncode != 0:
+    verify_cmd = [str(ROOT / "scripts" / "verify-release-signatures"), tag_ref]
+    try:
+        verified = subprocess.run(verify_cmd, cwd=ROOT, env=env).returncode == 0
+    except KeyboardInterrupt:
+        sys.exit(f"Interrupted. Verify and push: scripts/verify-release-signatures {tag_ref} && "
+                 f"git push origin {tag_ref}\nOr abandon: git tag -d {tag}")
+    if not verified:
         git("tag", "-d", tag)
         sys.exit(f"Signature verification failed, deleted local tag {tag}")
 
-    git("push", "origin", tag)
+    try:
+        git("push", "origin", tag_ref)
+    except (subprocess.CalledProcessError, KeyboardInterrupt) as exc:
+        sys.exit(f"{describe_failure(exc)}\nRetry: git push origin {tag_ref}\nOr abandon: git tag -d {tag}")
     print(f"Pushed {tag}. The release workflow (.github/workflows/release.yml) is now running.")
 
 
@@ -176,6 +226,7 @@ def main() -> None:
     new = bump_version(old, args.bump)
     print(f"Version: {old} -> {new}")
     print(f"Changelog:\n{entry}\n")
+    print("(dry run uses the local VERSION, the real run uses origin/main)")
     print("(dry run, no changes made)")
 
 

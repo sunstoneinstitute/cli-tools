@@ -42,7 +42,7 @@ Add user-facing changes to `## [Unreleased]` in CHANGELOG.md as you go. A releas
 1. Run `/release` in Claude Code (or `scripts/release.py --bump <level>` with the changelog entry on stdin).
    It branches `release/v<new>` from `origin/main`, commits the VERSION and CHANGELOG.md bump, pushes the
    branch and opens a PR. Merge that PR with a merge commit, not squash.
-2. Run `scripts/release.py --tag`. It SSH-signs tag `v<version>` on `origin/main`, checks it with
+2. Run `scripts/release.py --tag`. It SSH-signs tag `v<version>` on the merge commit of the release PR, checks it with
    `scripts/verify-release-signatures` (allowed signers default to `~/.config/git/allowed_signers`)
    and pushes the tag only if verification passes.
 
