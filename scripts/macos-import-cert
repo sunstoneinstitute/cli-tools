@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Usage: macos-import-cert
+# Imports a Developer ID certificate into a temporary keychain on a CI runner.
+# Needs DEVID_CERTS_P12 (base64 .p12 with certificate and private key) and
+# DEVID_CERTS_PASSWORD. Uses RUNNER_TEMP, or TMPDIR outside GitHub Actions.
+set -euo pipefail
+dir=${RUNNER_TEMP:-${TMPDIR:-/tmp}}
+keychain=$dir/signing.keychain-db
+password=$(uuidgen)
+p12=$(mktemp "$dir/certs.XXXXXX")
+trap 'rm -f "$p12"' EXIT
+printf '%s' "$DEVID_CERTS_P12" | base64 -d > "$p12"
+security create-keychain -p "$password" "$keychain"
+# The default 300s auto-lock can lock the keychain in the middle of a long build.
+security set-keychain-settings -lut 3600 "$keychain"
+security unlock-keychain -p "$password" "$keychain"
+# Without -T and the partition list, macOS shows an access dialog and the job hangs.
+security import "$p12" -k "$keychain" -P "$DEVID_CERTS_PASSWORD" -T /usr/bin/codesign
+security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+security list-keychains -d user -s "$keychain" login.keychain-db
+security find-identity -v -p codesigning "$keychain"

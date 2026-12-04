@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Usage: macos-codesign <binary>...
+# Signs with the Developer ID Application identity of APPLE_TEAM_ID, with hardened
+# runtime and a secure timestamp, then verifies the signature and team.
+# Entitlements come from $ENTITLEMENTS_DIR/<binary name>.plist when it exists
+# (default: macos/entitlements under the current directory).
+set -euo pipefail
+: "${APPLE_TEAM_ID:?set APPLE_TEAM_ID to the Developer ID team, e.g. from a repo variable}"
+entitlements_dir=${ENTITLEMENTS_DIR:-macos/entitlements}
+# Pick the identity by SHA-1. Matching by name could select an Apple Development
+# certificate of the same team.
+identity=$(security find-identity -v -p codesigning |
+  awk -v team="($APPLE_TEAM_ID)" '/"Developer ID Application: / && index($0, team) { print $2; exit }')
+if [[ -z $identity ]]; then
+  echo "macos-codesign: no Developer ID Application identity for team $APPLE_TEAM_ID" >&2
+  exit 1
+fi
+for f in "$@"; do
+  args=(--force --options runtime --timestamp --sign "$identity")
+  entitlements="$entitlements_dir/$(basename "$f").plist"
+  [[ -f $entitlements ]] && args+=(--entitlements "$entitlements")
+  codesign "${args[@]}" "$f"
+  codesign --verify --strict "$f"
+  # Capture first: grep -q exits early, and pipefail would report codesign's SIGPIPE.
+  info=$(codesign -dv "$f" 2>&1)
+  if ! grep -qx "TeamIdentifier=$APPLE_TEAM_ID" <<<"$info"; then
+    echo "macos-codesign: $f is not signed by team $APPLE_TEAM_ID" >&2
+    exit 1
+  fi
+done

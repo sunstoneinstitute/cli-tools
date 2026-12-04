@@ -30,7 +30,7 @@ endif
 # Developer ID signing, macOS only. Needs the identity in the keychain.
 sign: build
 ifneq ($(DARWIN),)
-	scripts/codesign $(addprefix $(BIN)/,$(GO_TOOLS) $(SWIFT_TOOLS))
+	APPLE_TEAM_ID=$${APPLE_TEAM_ID:-HZ76GWS9YM} scripts/macos-codesign $(addprefix $(BIN)/,$(GO_TOOLS) $(SWIFT_TOOLS))
 endif
 
 test-go:
