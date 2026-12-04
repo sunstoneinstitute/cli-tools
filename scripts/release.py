@@ -135,7 +135,7 @@ def prepare(bump: str, entry: str) -> None:
         VERSION.write_text(f"{new}\n")
         update_changelog(new, entry)
         git("add", "VERSION", "CHANGELOG.md")
-        git("commit", "-m", f"Release {tag}")
+        git("commit", "-S", "-m", f"Release {tag}")
         git("push", "-u", "origin", f"refs/heads/{branch}:refs/heads/{branch}")
         pushed = True
         url = run("gh", "pr", "create", "--base", DEFAULT_BRANCH, "--head", branch,
