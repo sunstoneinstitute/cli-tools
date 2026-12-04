@@ -1,6 +1,6 @@
 name: Release
 
-# A v* tag (pushed by scripts/release.py's commit) builds macOS bottles, creates
+# A v* tag (pushed by `scripts/release.py --tag`) builds macOS bottles, creates
 # the GitHub release with the bottles attached, and points Formula/cli-tools.rb
 # in sunstoneinstitute/homebrew-tap at the tag. The formula pours the bottles
 # from this repo's release and builds from the tag's source tarball elsewhere.
@@ -35,7 +35,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # DEVID_CERTS_P12, DEVID_CERTS_PASSWORD, NOTARY_KEY_P8, NOTARY_KEY_ID and
     # NOTARY_ISSUER_ID are secrets of this environment.
-    environment: release
+    environment: release-signed
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,30 +61,40 @@ jobs:
             python3 .github/homebrew/render-formula.py .github/homebrew/cli-tools.rb.template \
             "$(brew --repo sunstoneinstitute/tap)/Formula/cli-tools.rb"
 
+      - name: Build
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: brew install --build-bottle --verbose sunstoneinstitute/tap/cli-tools
+
       - name: Import Developer ID certificate into a temporary keychain
         env:
           DEVID_CERTS_P12: ${{ secrets.DEVID_CERTS_P12 }}
           DEVID_CERTS_PASSWORD: ${{ secrets.DEVID_CERTS_PASSWORD }}
         run: scripts/macos-import-cert
 
-      - name: Build and bottle
-        id: bottle
+      - name: Sign and notarize
         env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
-          BOTTLE_TAG: ${{ matrix.bottle_tag }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
         run: |
           set -euo pipefail
-          brew install --build-bottle --verbose sunstoneinstitute/tap/cli-tools
           # Sign in the keg so the bottle carries the signature. The cellar is
           # any_skip_relocation, so pouring leaves the binaries untouched.
           keg=$(brew --prefix --installed sunstoneinstitute/tap/cli-tools)
           scripts/macos-codesign "$(realpath "$keg")"/bin/*
           scripts/macos-notarize "$(realpath "$keg")"/bin/*
+
+      - name: Test and bottle
+        id: bottle
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          BOTTLE_TAG: ${{ matrix.bottle_tag }}
+        run: |
+          set -euo pipefail
           brew test sunstoneinstitute/tap/cli-tools
           mkdir -p "$RUNNER_TEMP/bottle"
           cd "$RUNNER_TEMP/bottle"
@@ -167,7 +177,7 @@ jobs:
     needs: github-release
     runs-on: ubuntu-26.04
     # TAP_DEPLOY_KEY is a secret of this environment, whose policy only admits v* tags.
-    environment: release
+    environment: release-signed
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -49,4 +49,5 @@ Add user-facing changes to `## [Unreleased]` in CHANGELOG.md as you go. A releas
 The tag runs `.github/workflows/release.yml`: it builds macOS bottles, creates the GitHub release, and
 updates `Formula/cli-tools.rb` in [sunstoneinstitute/homebrew-tap](https://github.com/sunstoneinstitute/homebrew-tap).
 Release bottles are signed with Developer ID and hardened runtime by `scripts/macos-codesign`, then notarized by `scripts/macos-notarize`.
+The `release-signed` GitHub environment holds the Apple and tap secrets plus the variables `ALLOWED_SIGNERS` and `APPLE_TEAM_ID`.
 Per-tool entitlements go in `macos/entitlements/<tool>.plist`. The formula template is `.github/homebrew/cli-tools.rb.template`.

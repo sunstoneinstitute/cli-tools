@@ -4,6 +4,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+- Changed: cli-tools bottles are built for macOS Tahoe and Golden Gate; macOS Sequoia builds from source.
 - Added: opkssh-login runs `opkssh login` and opens the sign-in in oidc-browser, so the window closes when login completes.
 - Added: oidc-browser `--callback-path` makes only that callback path count as login completion, for clients whose entry page shares the callback port (opkssh).
 
