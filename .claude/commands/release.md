@@ -4,12 +4,12 @@ You are performing a release of cli-tools. Arguments: $ARGUMENTS
 
 ## Step 1: Determine bump level
 
-The release is cut from `origin/main`, not the local checkout. Run `git fetch origin --tags` first and read every file below with `git show origin/main:<file>`.
+The release is cut from `origin/main`, not the local checkout. Run `git fetch origin --tags` first and read every file below with `git show refs/remotes/origin/main:<file>`.
 
 Parse `$ARGUMENTS` for `--bump {major,minor,patch}`. If no `--bump` argument is provided, determine the bump level automatically:
 
-1. Find the latest version tag: `git describe --tags --abbrev=0 --match 'v[0-9]*' origin/main` (none means first release, compare against the root commit).
-2. Get the commits since that tag: `git log <tag>..origin/main --oneline`
+1. Find the latest version tag: `git describe --tags --abbrev=0 --match 'v[0-9]*' refs/remotes/origin/main` (none means first release, compare against the root commit).
+2. Get the commits since that tag: `git log refs/tags/<tag>..refs/remotes/origin/main --oneline`
 3. Classify:
    - **minor**: any new tool, new command, or new option
    - **patch**: only fixes, docs, refactoring, tests, CI
@@ -37,7 +37,7 @@ Name the tool each line is about. Keep lines user-focused: CI, agent instruction
 
 ## Step 4: Confirm with user
 
-Show the current version (`git show origin/main:VERSION`) → new version, the bump level and reasoning, and the changelog entry. Ask for confirmation before proceeding and revise if asked.
+Show the current version (`git show refs/remotes/origin/main:VERSION`) → new version, the bump level and reasoning, and the changelog entry. Ask for confirmation before proceeding and revise if asked.
 
 ## Step 5: Prepare the release PR
 

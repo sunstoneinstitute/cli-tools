@@ -101,7 +101,9 @@ def describe_failure(exc: BaseException) -> str:
         return f"'{' '.join(exc.cmd)}' failed with exit code {exc.returncode}"
     if isinstance(exc, SystemExit):
         return str(exc.code)
-    return "Interrupted"
+    if isinstance(exc, KeyboardInterrupt):
+        return "Interrupted"
+    return f"{type(exc).__name__}: {exc}"
 
 
 def switch_back(start: list[str]) -> None:
@@ -138,7 +140,7 @@ def prepare(bump: str, entry: str) -> None:
         pushed = True
         url = run("gh", "pr", "create", "--base", DEFAULT_BRANCH, "--head", branch,
                   "--title", f"Release {tag}", "--body-file", "-", stdin=entry, capture=True)
-    except (subprocess.CalledProcessError, SystemExit, KeyboardInterrupt) as exc:
+    except BaseException as exc:
         # The tree was clean before the switch, so this only drops the release edits.
         subprocess.run(["git", "reset", "-q", "--hard"], cwd=ROOT)
         switch_back(start)
