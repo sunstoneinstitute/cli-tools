@@ -9,8 +9,10 @@
 #   content of their own, so GitHub's merge button is accepted without trusting GitHub's key.
 #   <base> is $SIGNATURE_BASE, or else the previous v* tag reachable from <tag>.
 #
-# Allowed signers come from $ALLOWED_SIGNERS (file contents, as in an environment
-# variable) or $ALLOWED_SIGNERS_FILE, in ssh-keygen ALLOWED SIGNERS format.
+# Allowed signers (ssh-keygen ALLOWED SIGNERS format) come from .github/allowed_signers
+# ($ALLOWED_SIGNERS_PATH) as of <base>, not as of <tag>, so a key added to the file counts
+# only from the release after the one that adds it. $ALLOWED_SIGNERS (file contents) or
+# $ALLOWED_SIGNERS_FILE override this, e.g. for the first release that adds the file.
 # OpenPGP and X.509 verification are disabled, so only SSH keys on the list count.
 # Needs full history and tags: actions/checkout with fetch-depth: 0.
 # Refs are fully qualified so a tag named like a branch (e.g. origin/main) cannot shadow them.
@@ -20,6 +22,17 @@ tag=${tag#refs/tags/}
 tagref=refs/tags/$tag
 branch=${DEFAULT_BRANCH:-main}
 
+signers_path=${ALLOWED_SIGNERS_PATH:-.github/allowed_signers}
+fail() { echo "verify-release-signatures: $*" >&2; exit 1; }
+
+[[ $(git cat-file -t "$tagref" 2>/dev/null) == tag ]] || fail "$tag is not an annotated tag"
+commit=$(git rev-parse "$tagref^{commit}")
+base=${SIGNATURE_BASE:-}
+if [[ -z $base ]]; then
+  prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$commit^" 2>/dev/null || true)
+  base=${prev:+refs/tags/$prev}
+fi
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 signers=$tmp/allowed_signers
@@ -27,30 +40,21 @@ if [[ -n ${ALLOWED_SIGNERS:-} ]]; then
   printf '%s\n' "$ALLOWED_SIGNERS" > "$signers"
 elif [[ -n ${ALLOWED_SIGNERS_FILE:-} ]]; then
   cp "$ALLOWED_SIGNERS_FILE" "$signers"
+elif [[ -n $base ]] && git cat-file -e "$base:$signers_path" 2>/dev/null; then
+  git show "$base:$signers_path" > "$signers"
 else
-  echo "verify-release-signatures: set ALLOWED_SIGNERS or ALLOWED_SIGNERS_FILE" >&2
-  exit 1
+  fail "${base:-no base}: no $signers_path; set ALLOWED_SIGNERS or ALLOWED_SIGNERS_FILE for this release"
 fi
-[[ -s $signers ]] || { echo "verify-release-signatures: allowed signers list is empty" >&2; exit 1; }
+[[ -s $signers ]] || fail "allowed signers list is empty"
 
 g() {
   git -c gpg.ssh.allowedSignersFile="$signers" \
     -c gpg.openpgp.program=false -c gpg.x509.program=false "$@"
 }
-fail() { echo "verify-release-signatures: $*" >&2; exit 1; }
 
-[[ $(git cat-file -t "$tagref" 2>/dev/null) == tag ]] || fail "$tag is not an annotated tag"
 g verify-tag "$tagref" > /dev/null 2>&1 || fail "tag $tag is not signed by an allowed key"
-
-commit=$(git rev-parse "$tagref^{commit}")
 git merge-base --is-ancestor "$commit" "refs/remotes/origin/$branch" ||
   fail "$tag ($commit) is not on origin/$branch"
-
-base=${SIGNATURE_BASE:-}
-if [[ -z $base ]]; then
-  prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$commit^" 2>/dev/null || true)
-  base=${prev:+refs/tags/$prev}
-fi
 range=${base:+$base..}$commit
 bad=0
 while read -r c parents; do

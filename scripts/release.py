@@ -33,7 +33,6 @@ CHANGELOG = ROOT / "CHANGELOG.md"
 DEFAULT_BRANCH = "main"
 UPSTREAM = f"refs/remotes/origin/{DEFAULT_BRANCH}"
 UPSTREAM_REFSPEC = f"+refs/heads/{DEFAULT_BRANCH}:{UPSTREAM}"
-DEFAULT_ALLOWED_SIGNERS_FILE = Path("~/.config/git/allowed_signers").expanduser()
 
 
 def parse_version(text: str) -> str:
@@ -181,8 +180,6 @@ def tag_release() -> None:
 
     git("tag", "-s", tag, "-m", f"Release {tag}", target)
     env = dict(os.environ)
-    if not env.get("ALLOWED_SIGNERS") and not env.get("ALLOWED_SIGNERS_FILE"):
-        env["ALLOWED_SIGNERS_FILE"] = str(DEFAULT_ALLOWED_SIGNERS_FILE)
     verify_cmd = [str(ROOT / "scripts" / "verify-release-signatures"), tag_ref]
     try:
         verified = subprocess.run(verify_cmd, cwd=ROOT, env=env).returncode == 0

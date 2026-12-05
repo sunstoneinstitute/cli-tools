@@ -43,11 +43,15 @@ Add user-facing changes to `## [Unreleased]` in CHANGELOG.md as you go. A releas
    It branches `release/v<new>` from `origin/main`, commits the VERSION and CHANGELOG.md bump, pushes the
    branch and opens a PR. Merge that PR with a merge commit, not squash.
 2. Run `scripts/release.py --tag`. It SSH-signs tag `v<version>` on the merge commit of the release PR, checks it with
-   `scripts/verify-release-signatures` (allowed signers default to `~/.config/git/allowed_signers`)
-   and pushes the tag only if verification passes.
+   `scripts/verify-release-signatures` and pushes the tag only if verification passes.
+
+Allowed signing keys are in `.github/allowed_signers`. The verifier reads that file as of the previous
+release tag, so a key added in a release PR counts only from the next release. The first release after
+the file was added runs with `ALLOWED_SIGNERS_FILE=.github/allowed_signers` locally and the `ALLOWED_SIGNERS`
+environment variable set in CI; remove the variable afterwards.
 
 The tag runs `.github/workflows/release.yml`: it builds macOS bottles, creates the GitHub release, and
 updates `Formula/cli-tools.rb` in [sunstoneinstitute/homebrew-tap](https://github.com/sunstoneinstitute/homebrew-tap).
 Release bottles are signed with Developer ID and hardened runtime by `scripts/macos-codesign`, then notarized by `scripts/macos-notarize`.
-The `release-signed` GitHub environment holds the Apple and tap secrets plus the variables `ALLOWED_SIGNERS` and `APPLE_TEAM_ID`.
+The `release-signed` GitHub environment holds the Apple and tap secrets plus the variable `APPLE_TEAM_ID`.
 Per-tool entitlements go in `macos/entitlements/<tool>.plist`. The formula template is `.github/homebrew/cli-tools.rb.template`.
