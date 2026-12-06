@@ -50,6 +50,15 @@ release tag, so a key added in a release PR counts only from the next release. T
 the file was added runs with `ALLOWED_SIGNERS_FILE=.github/allowed_signers` locally and the `ALLOWED_SIGNERS`
 environment variable set in CI; remove the variable afterwards.
 
+GitHub signs Dependabot's commits with its own key, which is not an allowed signer. Re-sign them before
+merging, or the next release fails verification:
+
+```bash
+gh pr checkout <n> && git commit --amend --no-edit -S && git push --force-with-lease
+```
+
+For a PR with several Dependabot commits, use `git rebase --force-rebase -S origin/main` instead of the amend.
+
 The tag runs `.github/workflows/release.yml`: it builds macOS bottles, creates the GitHub release, and
 updates `Formula/cli-tools.rb` in [sunstoneinstitute/homebrew-tap](https://github.com/sunstoneinstitute/homebrew-tap).
 Release bottles are signed with Developer ID and hardened runtime by `scripts/macos-codesign`, then notarized by `scripts/macos-notarize`.
