@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: scripts/notarize <binary>...
+# Usage: macos-notarize <binary>...
 # Submits signed binaries to Apple's notary service and waits for the verdict.
 # Needs NOTARY_KEY_P8 (App Store Connect API key contents), NOTARY_KEY_ID and
 # NOTARY_ISSUER_ID. Bare binaries cannot be stapled, so Gatekeeper looks the

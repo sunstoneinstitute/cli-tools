@@ -4,8 +4,8 @@ import os, sys
 def build_bottle_block():
     bottle_vars = {
         "ROOT_URL": os.environ.get("ROOT_URL"),
-        "ARM64_SEQUOIA_SHA": os.environ.get("ARM64_SEQUOIA_SHA"),
         "ARM64_TAHOE_SHA": os.environ.get("ARM64_TAHOE_SHA"),
+        "ARM64_GOLDEN_GATE_SHA": os.environ.get("ARM64_GOLDEN_GATE_SHA"),
         "CELLAR": os.environ.get("CELLAR"),
     }
     set_count = sum(1 for v in bottle_vars.values() if v)
@@ -14,21 +14,21 @@ def build_bottle_block():
     if set_count != len(bottle_vars):
         missing = [name for name, value in bottle_vars.items() if not value]
         sys.exit(
-            "error: partial bottle env — set all of ROOT_URL, ARM64_SEQUOIA_SHA, "
-            "ARM64_TAHOE_SHA, CELLAR or none of them; missing: "
+            "error: partial bottle env — set all of ROOT_URL, ARM64_TAHOE_SHA, "
+            "ARM64_GOLDEN_GATE_SHA, CELLAR or none of them; missing: "
             f"{', '.join(missing)}"
         )
     root_url = bottle_vars["ROOT_URL"]
-    sequoia = bottle_vars["ARM64_SEQUOIA_SHA"]
     tahoe = bottle_vars["ARM64_TAHOE_SHA"]
+    golden_gate = bottle_vars["ARM64_GOLDEN_GATE_SHA"]
     cellar = bottle_vars["CELLAR"]
     return (
         "  # Bottles are poured by arch; brew falls back to an older-OS bottle of\n"
         "  # the same arch on newer macOS, and to a source build if none match.\n"
         "  bottle do\n"
         f'    root_url "{root_url}"\n'
-        f'    sha256 cellar: :{cellar}, arm64_sequoia: "{sequoia}"\n'
-        f'    sha256 cellar: :{cellar}, arm64_tahoe:   "{tahoe}"\n'
+        f'    sha256 cellar: :{cellar}, arm64_tahoe:       "{tahoe}"\n'
+        f'    sha256 cellar: :{cellar}, arm64_golden_gate: "{golden_gate}"\n'
         "  end\n"
         "\n"
     )
