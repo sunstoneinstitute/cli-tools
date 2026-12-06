@@ -57,7 +57,7 @@ merging, or the next release fails verification:
 gh pr checkout <n> && git commit --amend --no-edit -S && git push --force-with-lease
 ```
 
-For a PR with several Dependabot commits, use `git rebase -S --exec true origin/main` instead of the amend.
+For a PR with several Dependabot commits, use `git rebase --force-rebase -S origin/main` instead of the amend.
 
 The tag runs `.github/workflows/release.yml`: it builds macOS bottles, creates the GitHub release, and
 updates `Formula/cli-tools.rb` in [sunstoneinstitute/homebrew-tap](https://github.com/sunstoneinstitute/homebrew-tap).
