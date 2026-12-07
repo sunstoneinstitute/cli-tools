@@ -5,7 +5,9 @@
 # - The tag must be annotated and SSH-signed by a key in the allowed signers list.
 # - The tagged commit must be reachable from origin/$DEFAULT_BRANCH (default: main).
 # - Every commit in <base>..<tag> must pass scripts/verify-commit-signatures.
-#   <base> is $SIGNATURE_BASE, or else the previous v* tag reachable from <tag>.
+#   <base> is $SIGNATURE_BASE, or else the previous v* tag reachable from <tag>, moved up
+#   to $signing_start if that tag is older. Commits before $signing_start predate
+#   enforced signing and are never checked.
 #
 # Allowed signers (ssh-keygen ALLOWED SIGNERS format) come from .github/allowed_signers
 # ($ALLOWED_SIGNERS_PATH) as of <base>, not as of <tag>, so a key added to the file counts
@@ -25,10 +27,14 @@ fail() { echo "verify-release-signatures: $*" >&2; exit 1; }
 
 [[ $(git cat-file -t "$tagref" 2>/dev/null) == tag ]] || fail "$tag is not an annotated tag"
 commit=$(git rev-parse "$tagref^{commit}")
+signing_start=ce95c6366d97fe2e03e889f3d56941c4923ff913 # merge of PR #6, after unsigned e2a03a6
 base=${SIGNATURE_BASE:-}
 if [[ -z $base ]]; then
   prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$commit^" 2>/dev/null || true)
   base=${prev:+refs/tags/$prev}
+  if [[ -z $base ]] || git merge-base --is-ancestor "$base" "$signing_start"; then
+    base=$signing_start
+  fi
 fi
 
 tmp=$(mktemp -d)
