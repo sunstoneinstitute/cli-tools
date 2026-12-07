@@ -1,0 +1,35 @@
+name: Signatures
+
+# Fails a PR unless every commit it adds is SSH-signed by a key in .github/allowed_signers.
+# pull_request_target runs this workflow, the script and the signers file from the base
+# branch, so a PR cannot change what it is checked against. PR commits are fetched, never run.
+
+on:
+  pull_request_target:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signatures-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  signatures:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Fetch PR commits
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags origin "refs/pull/$PR/head"
+
+      - name: Verify commit signatures
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: scripts/verify-commit-signatures .github/allowed_signers "HEAD..$HEAD_SHA"

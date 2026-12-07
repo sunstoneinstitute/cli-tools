@@ -4,9 +4,7 @@
 #
 # - The tag must be annotated and SSH-signed by a key in the allowed signers list.
 # - The tagged commit must be reachable from origin/$DEFAULT_BRANCH (default: main).
-# - Every commit in <base>..<tag> must be SSH-signed by an allowed key, except merge
-#   commits whose tree equals the automatic merge of their parents. Those add no
-#   content of their own, so GitHub's merge button is accepted without trusting GitHub's key.
+# - Every commit in <base>..<tag> must pass scripts/verify-commit-signatures.
 #   <base> is $SIGNATURE_BASE, or else the previous v* tag reachable from <tag>.
 #
 # Allowed signers (ssh-keygen ALLOWED SIGNERS format) come from .github/allowed_signers
@@ -55,19 +53,5 @@ g() {
 g verify-tag "$tagref" > /dev/null 2>&1 || fail "tag $tag is not signed by an allowed key"
 git merge-base --is-ancestor "$commit" "refs/remotes/origin/$branch" ||
   fail "$tag ($commit) is not on origin/$branch"
-range=${base:+$base..}$commit
-bad=0
-while read -r c parents; do
-  read -r -a p <<<"$parents"
-  if [[ $(g log -1 --format=%G? "$c") == G ]]; then
-    continue
-  fi
-  if (( ${#p[@]} == 2 )); then
-    merged=$(git merge-tree --write-tree "${p[0]}" "${p[1]}" 2>/dev/null | head -1 || true)
-    [[ $merged == "$(git rev-parse "$c^{tree}")" ]] && continue
-  fi
-  echo "unsigned or not allowed: $(git log -1 --format='%h %an: %s' "$c")" >&2
-  bad=1
-done < <(git rev-list --parents "$range")
-(( bad == 0 )) || fail "commits in ${range} are not all signed by allowed keys"
-echo "verify-release-signatures: $tag and ${range} OK"
+"$(dirname "$0")/verify-commit-signatures" "$signers" "${base:+$base..}$commit"
+echo "verify-release-signatures: $tag OK"
