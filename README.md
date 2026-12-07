@@ -50,8 +50,11 @@ release tag, so a key added in a release PR counts only from the next release. T
 the file was added runs with `ALLOWED_SIGNERS_FILE=.github/allowed_signers` locally and the `ALLOWED_SIGNERS`
 environment variable set in CI; remove the variable afterwards.
 
+The required `Signatures` PR check runs the same commit check against `.github/allowed_signers` on `main`,
+so a commit the release would reject cannot be merged.
+
 GitHub signs Dependabot's commits with its own key, which is not an allowed signer. Re-sign them before
-merging, or the next release fails verification:
+merging, or the `Signatures` check fails:
 
 ```bash
 gh pr checkout <n> && git commit --amend --no-edit -S && git push --force-with-lease
