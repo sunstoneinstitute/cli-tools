@@ -7,8 +7,10 @@ set -euo pipefail
 dir=${RUNNER_TEMP:-${TMPDIR:-/tmp}}
 keychain=$dir/signing.keychain-db
 password=$(uuidgen)
-p12=$(mktemp "$dir/certs.XXXXXX")
-trap 'rm -f "$p12"' EXIT
+# security import picks the format from the file extension and rejects a .p12 without one.
+tmp=$(mktemp -d "$dir/certs.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+p12=$tmp/certs.p12
 printf '%s' "$DEVID_CERTS_P12" | base64 -d > "$p12"
 security create-keychain -p "$password" "$keychain"
 # The default 300s auto-lock can lock the keychain in the middle of a long build.
