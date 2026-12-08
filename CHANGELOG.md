@@ -4,6 +4,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-07
+
+- Fixed: cli-tools 0.3.0 bottles failed to build, 0.3.1 ships them.
+
 ## [0.3.0] - 2026-12-07
 
 - Changed: cli-tools bottles are built for macOS Tahoe and Golden Gate; macOS Sequoia builds from source.
