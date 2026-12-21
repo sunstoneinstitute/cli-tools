@@ -15,6 +15,7 @@ macOS on Apple Silicon gets prebuilt bottles. Elsewhere brew builds from source.
 ## Tools
 
 - `opkssh-login` runs `opkssh login` and opens the sign-in in `oidc-browser`, which closes the window when login completes. Example: `opkssh-login --auto-refresh --ssh-agent`.
+- `sunstone-release-tag vX.Y.Z` signs and pushes a release tag for the repo you are in. It checks that you are on the up-to-date default branch with a clean tree, that the version file (`VERSION`, `Cargo.toml` or `pyproject.toml` in the repo root, or `--version-file PATH`, or `--version-file none` when the tag is the version) matches the tag, and that your release key (`git config --global sunstone.releaseSigningKey ~/.ssh/<key>.pub`) is in the org variable `SUNSTONE_ALLOWED_TAG_SIGNERS`. Run it in a terminal: the key asks for a PIN and a touch.
 
 ## Layout
 
