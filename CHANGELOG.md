@@ -4,6 +4,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+- Added: sunstone-release-tag signs and pushes a release tag after checking the branch, the version file and the release key against the org signer list.
+
 ## [0.3.1] - 2026-12-07
 
 - Fixed: cli-tools 0.3.0 bottles failed to build, 0.3.1 ships them.
