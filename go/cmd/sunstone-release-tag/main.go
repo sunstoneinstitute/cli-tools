@@ -156,6 +156,20 @@ func defaultBranch(lsRemote string) (string, bool) {
 	return "", false
 }
 
+// shellQuote single-quotes s for a POSIX shell.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// rerunCommand returns the pasteable command that repeats this invocation in dir.
+func rerunCommand(dir string, args []string) string {
+	quoted := make([]string, len(args))
+	for i, a := range args {
+		quoted[i] = shellQuote(a)
+	}
+	return "cd " + shellQuote(dir) + " && sunstone-release-tag " + strings.Join(quoted, " ")
+}
+
 func output(name string, args ...string) (string, error) {
 	cmd := exec.Command(name, args...)
 	cmd.Stderr = os.Stderr
@@ -318,7 +332,7 @@ func main() {
 	if !stdinIsTTY() {
 		dir, _ := os.Getwd()
 		fmt.Fprintf(os.Stderr, "sunstone-release-tag needs a terminal for the release key's PIN and touch.\n"+
-			"Run this in your own terminal:\n\n  cd %s && sunstone-release-tag %s\n", dir, strings.Join(os.Args[1:], " "))
+			"Run this in your own terminal:\n\n  %s\n", rerunCommand(dir, os.Args[1:]))
 		os.Exit(exitNotATTY)
 	}
 	if err := run(tag, *versionFile); err != nil {

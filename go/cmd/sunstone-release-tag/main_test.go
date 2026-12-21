@@ -142,3 +142,24 @@ func TestTagRE(t *testing.T) {
 		}
 	}
 }
+
+func TestRerunCommand(t *testing.T) {
+	tests := []struct {
+		name string
+		dir  string
+		args []string
+		want string
+	}{
+		{"plain", "/src/repo", []string{"v1.2.3"}, "cd '/src/repo' && sunstone-release-tag 'v1.2.3'"},
+		{"injection", "/src/repo", []string{"--version-file", "x; echo PWNED", "v1.2.3"}, "cd '/src/repo' && sunstone-release-tag '--version-file' 'x; echo PWNED' 'v1.2.3'"},
+		{"single quote", "/src/repo", []string{"--version-file", "it's", "v1.2.3"}, "cd '/src/repo' && sunstone-release-tag '--version-file' 'it'\\''s' 'v1.2.3'"},
+		{"dir with space", "/src/my repo", []string{"v1.2.3"}, "cd '/src/my repo' && sunstone-release-tag 'v1.2.3'"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := rerunCommand(tt.dir, tt.args); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
